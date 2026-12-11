@@ -511,6 +511,7 @@ async function poll(kick) {
       users.forEach(u => { S.names[keyName(u.name)] = u.name; });
       groups.forEach(g => { S.names['g:' + g.id] = g.name; });
       r.msgs.filter(m => m.n > S.last).forEach(m => {
+        if (String(m.text).startsWith('@@G')) { S.last = m.n; dirty = true; try { gameRecv(m); } catch (e) {} return; }
         const key = m.to === 'me' ? keyName(m.fromName) : m.to;
         if (!isGroupKey(key)) S.names[key] = m.fromName;
         (S.chats[key] = S.chats[key] || []).push({ n: m.n, text: m.text, t: m.t, name: m.fromName, file: m.file || undefined });
@@ -769,5 +770,6 @@ const old = load();
 if (old) join(old);
 else if (location.hash === '#public') setMode(true);
 </script>
+  <script src="games.js"></script>
 </body>
 </html>
