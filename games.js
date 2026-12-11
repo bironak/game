@@ -2,7 +2,7 @@
    Needs the one-line hook in poll() (see instructions). No backend changes. */
 (function () {
   const GP = '@@G';
-  const NAMES = { ttt: 'Tic-Tac-Toe', cri: 'Hand Cricket', bs: 'Battleship',
+  const NAMES = { cr2: 'T20 Cricket 🏏', rev: 'Reversi (Othello)', dab: 'Dots & Boxes', ttt: 'Tic-Tac-Toe', cri: 'Hand Cricket', bs: 'Battleship',
     c4: 'Connect 4', rps: 'Rock-Paper-Scissors', mem: 'Memory Match', snl: 'Snakes & Ladders' };
   let G = null;   // {type, peerId, peerName, me, phase: menu|wait|invited|play|end, st, msg}
   const GM = {};
@@ -381,6 +381,167 @@
       B.append(roll);
       if (s.w !== null) return result(s);
       return s.t === G.me ? 'Your turn ' + dot(G.me) : G.peerName + ' is rolling…';
+    }
+  };
+
+  /* ---------- T20 Cricket: toss, 3 overs, 3 wickets, chase a target ---------- */
+  const MAXB = 18, MAXW = 3;                       // balls and wickets per innings
+  const SN = ['Defend', 'Single', 'Four', 'Six'], DN = ['Yorker', 'Bouncer', 'Spin'];
+  const SB = ['🛡 Defend', '1️⃣ Single', '4️⃣ Four', '6️⃣ Six'], DB = ['🎯 Yorker', '⚡ Bouncer', '🌀 Spin'];
+  const RUNS = [0, 1, 4, 6];
+  // [chance of wicket, chance the shot comes off] for each shot against each delivery
+  const TAB = [
+    [[.03, 0], [.03, 0], [.02, 0]],
+    [[.04, .95], [.08, .85], [.06, .90]],
+    [[.25, .35], [.20, .50], [.20, .55]],
+    [[.35, .20], [.30, .50], [.28, .45]]];
+  const ov = b => Math.floor(b / 6) + '.' + b % 6;
+  GM.cr2 = {
+    init() {
+      const f = (G.seed || 0) % 2;
+      return { inn: 1, bat: f, runs: [0, 0], wk: [0, 0], balls: [0, 0], p: [null, null], target: 0, w: null,
+        log: 'Toss: ' + nm(f) + (f === G.me ? ' bat' : ' bats') + ' first. Yorkers stop big shots, bouncers are easy singles — mix it up!' };
+    },
+    pick(who, n) {
+      const s = G.st;
+      s.p[who] = n;
+      if (s.p[0] === null || s.p[1] === null) return;
+      const bt = s.bat, sh = s.p[bt], dl = s.p[1 - bt];
+      s.p = [null, null];
+      const u = rng((G.seed || 1) * 31 + (s.balls[0] + s.balls[1]) * 977 + 13)();
+      const [po, ps] = TAB[sh][dl];
+      let t;
+      if (u < po) { s.wk[bt]++; t = '💥 WICKET!'; }
+      else if (u < po + ps) { s.runs[bt] += RUNS[sh]; t = RUNS[sh] === 6 ? '🔥 SIX!' : RUNS[sh] === 4 ? '🏏 FOUR!' : RUNS[sh] + ' run'; }
+      else t = 'Dot ball';
+      s.balls[bt]++;
+      s.log = SN[sh] + ' vs ' + DN[dl] + ' → ' + t;
+      const over = s.balls[bt] >= MAXB || s.wk[bt] >= MAXW;
+      if (s.inn === 1) {
+        if (over) { s.inn = 2; s.bat = 1 - bt; s.target = s.runs[bt] + 1; s.log += ' — Innings over: ' + s.runs[bt] + '/' + s.wk[bt] + '. Target ' + s.target; }
+      } else if (s.runs[bt] >= s.target) s.w = bt;
+      else if (over) s.w = s.runs[bt] === s.target - 1 ? 'd' : 1 - bt;
+    },
+    recv(d) { if (d.a === 'p') this.pick(1 - G.me, d.n); },
+    draw(B) {
+      const s = G.st, bt = s.bat;
+      [0, 1].forEach(i => B.append(el('div', (s.bat === i ? '🏏 ' : '') + nm(i) + ': ' + s.runs[i] + '/' + s.wk[i] + ' (' + ov(s.balls[i]) + ' ov)', null, 'gl')));
+      if (s.inn === 2 && s.w === null) B.append(el('div', 'Need ' + (s.target - s.runs[bt]) + ' from ' + (MAXB - s.balls[bt]) + ' balls', null, 'gl'));
+      B.append(el('div', s.log, null, 'gl'));
+      const row = el('div', null, null, 'gn');
+      (bt === G.me ? SB : DB).forEach((label, n) => {
+        const b = el('button', label, () => { this.pick(G.me, n); tx({ a: 'p', n }); show(); });
+        b.disabled = s.w !== null || s.p[G.me] !== null;
+        b.style.width = 'auto'; b.style.padding = '0 12px'; b.style.height = '46px'; b.style.fontSize = '.95rem';
+        row.append(b);
+      });
+      B.append(row);
+      if (s.w !== null) return result(s) + ' — ' + s.runs[0] + '/' + s.wk[0] + ' vs ' + s.runs[1] + '/' + s.wk[1];
+      return (bt === G.me ? '🏏 You are batting — pick a shot' : '⚾ You are bowling — pick a delivery') +
+        (s.p[G.me] !== null ? ' (waiting for ' + G.peerName + '…)' : '');
+    }
+  };
+
+  /* ---------- Reversi / Othello (host = ⚫ moves first) ---------- */
+  const DIRS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+  const flips = (b, i, p) => {
+    if (b[i] !== -1) return [];
+    const r = Math.floor(i / 8), c = i % 8, out = [];
+    DIRS.forEach(([dr, dc]) => {
+      const line = [];
+      let rr = r + dr, cc = c + dc;
+      while (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[rr * 8 + cc] === 1 - p) { line.push(rr * 8 + cc); rr += dr; cc += dc; }
+      if (line.length && rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[rr * 8 + cc] === p) out.push(...line);
+    });
+    return out;
+  };
+  const movesOf = (b, p) => b.map((_, i) => i).filter(i => flips(b, i, p).length);
+  const disc = p => p ? '⚪' : '⚫';
+  GM.rev = {
+    init() {
+      const b = Array(64).fill(-1);
+      b[27] = 1; b[36] = 1; b[28] = 0; b[35] = 0;
+      return { b, t: 0, w: null, log: 'Flip your opponent\'s discs by trapping them in a line.' };
+    },
+    move(i) {
+      const s = G.st, f = flips(s.b, i, s.t);
+      if (s.w !== null || !f.length) return;
+      s.b[i] = s.t; f.forEach(x => { s.b[x] = s.t; });
+      const o = 1 - s.t;
+      s.log = '';
+      if (movesOf(s.b, o).length) s.t = o;
+      else if (movesOf(s.b, s.t).length) s.log = nm(o) + ' has no move and passes.';
+      else {
+        const c0 = s.b.filter(x => x === 0).length, c1 = s.b.filter(x => x === 1).length;
+        s.w = c0 === c1 ? 'd' : c0 > c1 ? 0 : 1;
+      }
+    },
+    recv(d) { if (d.a === 'm') this.move(d.i); },
+    draw(B) {
+      const s = G.st, g = el('div', null, null, 'gg');
+      g.style.gridTemplateColumns = 'repeat(8,auto)';
+      const legal = s.t === G.me && s.w === null ? movesOf(s.b, s.t) : [];
+      s.b.forEach((v, i) => {
+        const b = el('button', v === -1 ? (legal.includes(i) ? '·' : '') : disc(v), () => {
+          if (s.t === G.me && s.w === null && flips(s.b, i, s.t).length) { this.move(i); tx({ a: 'm', i }); show(); }
+        });
+        b.style.width = b.style.height = '38px'; b.style.fontSize = '1.1rem';
+        if (legal.includes(i)) b.className = 'me';
+        g.append(b);
+      });
+      const n0 = s.b.filter(x => x === 0).length, n1 = s.b.filter(x => x === 1).length;
+      B.append(el('div', '⚫ ' + n0 + '   ⚪ ' + n1 + '   (you are ' + disc(G.me) + ')', null, 'gl'), g);
+      if (s.log) B.append(el('div', s.log, null, 'gl'));
+      if (s.w !== null) return result(s);
+      return s.t === G.me ? 'Your turn ' + disc(G.me) : G.peerName + ' is thinking…';
+    }
+  };
+
+  /* ---------- Dots & Boxes (4x4 boxes; closing a box gives another turn) ---------- */
+  GM.dab = {
+    init: () => ({ e: Array(40).fill(-1), bx: Array(16).fill(-1), t: 0, sc: [0, 0], w: null }),
+    move(k) {
+      const s = G.st;
+      if (s.w !== null || s.e[k] !== -1) return;
+      s.e[k] = s.t;
+      let n = 0;
+      for (let b = 0; b < 16; b++) {
+        if (s.bx[b] !== -1) continue;
+        const r = Math.floor(b / 4), c = b % 4;
+        if ([r * 4 + c, (r + 1) * 4 + c, 20 + r * 5 + c, 20 + r * 5 + c + 1].every(x => s.e[x] !== -1)) { s.bx[b] = s.t; n++; }
+      }
+      s.sc[s.t] += n;
+      if (s.bx.every(x => x !== -1)) s.w = s.sc[0] === s.sc[1] ? 'd' : s.sc[0] > s.sc[1] ? 0 : 1;
+      else if (!n) s.t = 1 - s.t;
+    },
+    recv(d) { if (d.a === 'e') this.move(d.k); },
+    draw(B) {
+      const s = G.st, g = el('div', null, null, 'gg');
+      g.style.gridTemplateColumns = g.style.gridTemplateRows = 'repeat(4,10px 44px) 10px';
+      g.style.gap = '0';
+      const col = o => o === -1 ? 'var(--line)' : o === G.me ? 'var(--teal)' : 'var(--gold)';
+      for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+        let n;
+        if (r % 2 === 0 && c % 2 === 0) {
+          n = el('div'); n.style.cssText = 'width:10px;height:10px;border-radius:50%;background:var(--ink)';
+        } else if (r % 2 === 0 || c % 2 === 0) {
+          const k = r % 2 === 0 ? (r / 2) * 4 + (c - 1) / 2 : 20 + (r - 1) / 2 * 5 + c / 2;
+          n = el('button', null, () => {
+            if (s.t === G.me && s.w === null && s.e[k] === -1) { this.move(k); tx({ a: 'e', k }); show(); }
+          });
+          n.style.cssText = 'padding:0;border:0;border-radius:4px;margin:2px;background:' + col(s.e[k]) +
+            (r % 2 === 0 ? ';height:6px;width:auto' : ';width:6px;height:auto');
+        } else {
+          const o = s.bx[(r - 1) / 2 * 4 + (c - 1) / 2];
+          n = el('div', o === -1 ? '' : o === G.me ? 'You' : G.peerName[0].toUpperCase());
+          n.style.cssText = 'display:grid;place-items:center;font-size:.7rem;font-weight:700;border-radius:6px;margin:2px;background:' +
+            (o === -1 ? 'transparent' : col(o)) + ';color:' + (o === -1 ? 'inherit' : '#fff');
+        }
+        g.append(n);
+      }
+      B.append(el('div', 'You (teal) ' + s.sc[G.me] + '  –  ' + s.sc[1 - G.me] + ' ' + G.peerName + ' (gold)', null, 'gl'), g);
+      if (s.w !== null) return result(s);
+      return s.t === G.me ? 'Your turn: draw a line (a box gives another turn)' : G.peerName + ' is drawing…';
     }
   };
 })();
