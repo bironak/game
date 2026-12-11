@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden Bonding</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e6edf0;--panel:#f7fafb;--card:#fff;--ink:#132a3a;--soft:#5b7080;--teal:#17695f;--on:#fff;--line:#d3dee3;--gold:#e9a93a;--sel:#e1eeec;--ok:#2fb36d}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c171e;--panel:#12212b;--card:#1b2e3a;--ink:#e8f0f3;--soft:#93a9b6;--teal:#4cc2ad;--on:#062a25;--line:#29404e;--sel:#1d3340}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;height:100dvh;overflow:hidden}
+body{font:16px/1.45 Figtree,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+[hidden]{display:none!important}
+p{color:var(--soft)}
+input,textarea,button{font:inherit;color:inherit;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:12px 14px}
+input[type=checkbox]{width:18px;height:18px;padding:0;accent-color:var(--teal)}
+button{cursor:pointer;font-weight:600}
+button.main{background:var(--teal);border-color:var(--teal);color:var(--on)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+
+/* Join screen */
+.screen{height:100%;max-width:760px;margin:auto;background:var(--panel);display:flex;flex-direction:column}
+#join{justify-content:center;padding:24px;gap:12px;overflow:auto}
+#join>*{width:100%;max-width:380px;margin-inline:auto}
+h1{font-size:1.9rem;line-height:1.15}
+.link{border:0;background:none;color:var(--soft);font-size:.9rem;text-decoration:underline}
+@keyframes flip{from{transform:perspective(900px) rotateY(90deg);opacity:0}to{transform:none;opacity:1}}
+#join.flip{animation:flip .45s ease}
+
+/* Chat layout: people on the left, conversation on the right */
+.app{height:100%;max-width:1000px;margin:auto;background:var(--panel);display:flex}
+.side{width:300px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--card)}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column}
+.side-top{display:flex;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+.side-top .who{flex:1}
+.side-top button{padding:6px 10px;font-size:.85rem}
+.side-act{padding:10px 12px 0}
+.side-act button{width:100%;padding:9px 12px}
+.av{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;color:#fff;position:relative}
+.av.me{background:var(--teal);color:var(--on)}
+.av i.dot{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:var(--ok);border:2px solid var(--card)}
+.av i.dot.off{background:var(--soft)}
+.who{min-width:0}
+.who b,.who small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who small{color:var(--soft)}
+.sub{padding:10px 14px 4px;color:var(--soft);font-size:.85rem}
+#people{flex:1;overflow-y:auto;padding:0 6px 10px}
+.person{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-radius:12px;background:none;padding:8px;font-weight:400}
+.person:hover{background:var(--panel)}
+.person.sel{background:var(--sel)}
+.person.gone{opacity:.55}
+.person .who b{font-weight:600}
+.person .who small.typing{color:var(--teal);font-weight:600}
+.badge{flex:none;min-width:22px;height:22px;border-radius:11px;background:var(--teal);color:var(--on);font-size:.78rem;font-weight:700;display:grid;place-items:center;padding:0 6px}
+
+.pane header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)}
+.pane header .who{flex:1}
+.pane header a{font-size:1.3rem;text-decoration:none;padding:4px 6px}
+.pane header button{padding:6px 10px;font-size:.85rem}
+.back{display:none}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:6px}
+.msg{max-width:80%;align-self:flex-start;background:var(--card);border:1px solid var(--line);border-radius:18px 18px 18px 4px;padding:8px 13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--teal);border-color:var(--teal);color:var(--on);border-radius:18px 18px 4px 18px}
+.msg span{display:block;font-size:.72rem;opacity:.75;text-align:right}
+.msg b{display:block;font-size:.75rem;opacity:.8}
+.msg a{color:inherit;text-decoration:underline}
+.msg img,.msg video{display:block;max-width:100%;max-height:320px;border-radius:12px;margin:2px 0 4px}
+.msg audio{display:block;max-width:100%;margin:2px 0 4px}
+.msg button.file{display:block;width:100%;text-align:left;font-size:.9rem;padding:8px 10px;margin:2px 0 4px;background:rgba(127,127,127,.12);border-color:rgba(127,127,127,.3)}
+.note{margin:auto;text-align:center;max-width:320px}
+#err{color:#d4483b;padding:0 14px;font-size:.9rem}
+#prog{color:var(--soft);padding:4px 14px;font-size:.9rem}
+footer{display:flex;gap:6px;align-items:flex-end;padding:10px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+textarea{flex:1;resize:none;max-height:120px;min-width:0}
+.tool{padding:10px;font-size:1.15rem;line-height:1.2}
+#emojis{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px;border-top:1px solid var(--line)}
+#emojis button{border:0;background:none;font-size:1.5rem;padding:6px}
+
+/* New group dialog */
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;z-index:5}
+.box{width:100%;max-width:380px;max-height:90dvh;overflow:auto;background:var(--card);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.box h2{font-size:1.2rem}
+#gList{display:flex;flex-direction:column;gap:4px;max-height:40dvh;overflow:auto}
+.pick{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px;cursor:pointer}
+.pick:hover{background:var(--panel)}
+.row{display:flex;gap:8px;justify-content:flex-end}
+#join>#mailTog{position:fixed;top:12px;right:12px;width:38px;height:38px;max-width:none;margin:0;padding:0;border-radius:50%;font-size:1.15rem;line-height:1;display:grid;place-items:center;opacity:.45;filter:grayscale(1)}
+#join>#mailTog.on{opacity:1;filter:none;background:var(--sel);border-color:var(--teal);box-shadow:0 0 0 2px var(--teal)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:90%;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:.9rem;z-index:9;text-align:center}
+
+@media (max-width:700px){
+  .side{width:100%;border:0}
+  .pane{display:none}
+  .app.open .side{display:none}
+  .app.open .pane{display:flex}
+  .back{display:block}
+}
+</style>
+</head>
+<body>
+<main id="join" class="screen">
+  <button id="mailTog" aria-pressed="false" aria-label="Email notifications" title="Email notifications (off)">🕊️</button>
+  <h1 id="joinTitle">Hidden Bonding</h1>
+  <p id="joinText">Enter your name and a room code. Everyone who uses the same code joins the same room.</p>
+  <input id="name" placeholder="Your name" maxlength="20" autocomplete="off">
+  <input id="code" placeholder="Room code (6 or more characters)" maxlength="24" autocapitalize="none" autocomplete="off">
+  <input id="extra" type="email" placeholder="Also email the code to (optional)" aria-label="Optional email" hidden>
+  <button id="enter" class="main">Join Bonding</button>
+  <button id="make">Create a new code</button>
+  <button id="pub">🌐 Public</button>
+  <button id="more" class="link">More options</button>
+  <p id="joinErr" role="alert"></p>
+</main>
+
+<section id="chat" class="app" hidden>
+  <aside class="side">
+    <div class="side-top">
+      <div class="av me" id="meSeat"></div>
+      <div class="who"><b id="meName"></b><small id="roomLabel"></small></div>
+      <button id="copy">Copy code</button>
+      <button id="exit">Leave</button>
+    </div>
+    <div class="side-act"><button id="newGroup" class="main">+ New group</button></div>
+    <div class="sub" id="count"></div>
+    <div id="people"></div>
+  </aside>
+
+  <div class="pane">
+    <header>
+      <button id="back" class="back" aria-label="Back to people">←</button>
+      <div class="av" id="hAv"></div>
+      <div class="who"><b id="hTitle"></b><small id="hStatus"></small></div>
+      <button id="exitGroup" hidden>Exit group</button>
+      <a id="voice" href="https://p2p.mirotalk.com" target="_blank" rel="noopener" aria-label="Start voice call" title="Start voice call">📞</a>
+      <a id="video" href="https://p2p.mirotalk.com" target="_blank" rel="noopener" aria-label="Start video call" title="Start video call">📹</a>
+    </header>
+    <div id="log" aria-live="polite"></div>
+    <div id="err" role="alert"></div>
+    <div id="prog" hidden></div>
+    <div id="emojis" hidden></div>
+    <footer>
+      <button id="smile" class="tool" aria-label="Emojis">😊</button>
+      <button id="clip" class="tool" aria-label="Attach a file" title="Attach photo, video or file (up to 3 MB)">📎</button>
+      <input id="pick" type="file" hidden>
+      <textarea id="text" rows="1" maxlength="800" placeholder="Message" aria-label="Message"></textarea>
+      <button id="send" class="main" disabled>Send</button>
+    </footer>
+  </div>
+</section>
+
+<div id="toast" role="status" hidden></div>
+
+<div id="modal" hidden>
+  <div class="box" role="dialog" aria-labelledby="gTitle">
+    <h2 id="gTitle">New group</h2>
+    <input id="gName" placeholder="Group name" maxlength="24" autocomplete="off">
+    <p>Pick who can see this group.</p>
+    <div id="gList"></div>
+    <p id="gErr" role="alert" style="color:#d4483b"></p>
+    <div class="row"><button id="gCancel">Cancel</button><button id="gCreate" class="main">Create group</button></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'duo_chat';
+const PUBLIC_CODE = 'public-lobby';   // must match Code.gs
+let PUBLIC = false;
+// A random ID for this device (no chat data), so only it can reclaim your name
+let DEVICE;
+try { DEVICE = localStorage.getItem('duo_device'); } catch (e) {}
+const CALL = 'https://p2p.mirotalk.com/join?room=';
+// Voice calls use the same service with the camera switched off
+const isVoice = link => link.indexOf('room=duo-v-') > -1;
+const callUrl = (link, voice) => link + '&name=' + encodeURIComponent(S.name) + '&audio=1&video=' + (voice ? 0 : 1);
+const COLORS = ['#c2410c','#7c3aed','#0369a1','#be185d','#4d7c0f','#b45309','#0f766e','#6d28d9'];
+const MAX_FILE = 3 * 1024 * 1024, CHUNK = 270000;
+let S = null, timer, typedAt = 0, users = [], groups = [], sending = false, opened = false, listSig = '';
+const fileCache = {}, loading = {}, failed = {};   // attachments live in memory only
+
+function toast(t) {
+  const el = $('toast');
+  el.textContent = t; el.hidden = false;
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.hidden = true, 9000);
+}
+// Mail switch (top right of the join screen). Off by default: when off, the server sends no emails at all.
+let MAIL = false;
+function setMail(on) {
+  MAIL = on;
+  const b = $('mailTog');
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+  b.title = 'Email notifications (' + (on ? 'on' : 'off') + ')';
+}
+const isPub = () => !!S && S.code === PUBLIC_CODE;
+const roomText = () => isPub() ? 'Public room' : 'Room: ' + S.code;
+
+// sessionStorage is erased by the browser when the tab is closed
+function save() { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function load() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(KEY));
+    if (!s || !s.chats) return null;
+    delete s.chats.all; delete s.unread.all;
+    if (!s.sel || s.sel === 'all') s.sel = null;
+    Object.keys(s.chats).forEach(k => { s.chats[k] = s.chats[k].filter(m => !m.pending); });
+    return s;
+  } catch (e) { return null; }
+}
+function wipe() { try { sessionStorage.removeItem(KEY); } catch (e) {} }
+
+// Talks to the Google Apps Script backend (Code.gs) from GitHub Pages
+const APP_URL = 'https://script.google.com/macros/s/AKfycbw_5aQ0putAFZAynm_krKviKb_zYVVcTD_uLBwCy6C-ONQ5JAl04cwcDAwgiBadZSldFQ/exec';
+async function call(fn, ...args) {
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), fn === 'putChunk' || fn === 'getChunk' ? 90000 : 30000);
+  let data;
+  try {
+    // text/plain keeps this a "simple" request, so the browser sends no CORS preflight
+    const res = await fetch(APP_URL, {
+      method: 'POST', redirect: 'follow', signal: ctl.signal,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: fn, args: args })
+    });
+    data = await res.json();
+  } catch (e) { throw new Error('Cannot reach the server. Check your internet or the Apps Script deployment.'); }
+  finally { clearTimeout(tm); }
+  if (data.error) throw new Error(data.error);
+  return data.ok;
+}
+const random = n => Array.from(crypto.getRandomValues(new Uint8Array(n)),
+  b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+const clean = e => String(e.message || e).replace(/^(Error|Exception): /, '');
+if (!DEVICE) {
+  DEVICE = random(24);
+  try { localStorage.setItem('duo_device', DEVICE); } catch (e) {}
+}
+
+// Private chats are keyed by the other person's name, groups by their id
+const keyName = n => 'u:' + String(n).toLowerCase();
+const isGroupKey = k => !!k && k.indexOf('g:') === 0;
+const userOf = key => users.find(u => keyName(u.name) === key);
+const groupOf = key => groups.find(g => 'g:' + g.id === key);
+const isMobile = () => matchMedia('(max-width:700px)').matches;
+const isVisible = key => key === S.sel && (!isMobile() || opened) && !document.hidden;
+const initial = n => (String(n)[0] || '?').toUpperCase();
+const colorOf = n => { let h = 0; for (const c of String(n).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+const sizeText = b => b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+const safeType = t => /^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm|quicktime|ogg)|audio\/[a-z0-9.+-]+)$/.test(t || '') ? t : 'application/octet-stream';
+
+// Who the open chat is addressed to: a person's id, "g:<id>", or nothing
+function targetId() {
+  if (!S || !S.sel) return null;
+  if (isGroupKey(S.sel)) return groupOf(S.sel) ? S.sel : null;
+  const u = userOf(S.sel);
+  return u ? u.id : null;
+}
+function canSend() {
+  if (!S || !S.sel) return false;
+  if (isGroupKey(S.sel)) { const g = groupOf(S.sel); return !!g && g.members.some(m => m.here); }
+  return !!userOf(S.sel);
+}
+
+function avatar(el, name, group) {
+  el.style.background = group ? 'var(--teal)' : colorOf(name);
+  el.textContent = group ? '👥' : initial(name);
+}
+
+// Flips the join screen between private-room mode and public mode.
+// The optional email always stays behind "More options".
+function setMode(p) {
+  PUBLIC = p;
+  const j = $('join');
+  j.classList.remove('flip'); void j.offsetWidth; j.classList.add('flip');
+  $('code').hidden = $('make').hidden = p;
+  $('extra').hidden = true; $('extra').value = '';
+  $('extra').placeholder = p ? 'Email someone to tell them you are here (optional)' : 'Also email the code to (optional)';
+  $('joinTitle').textContent = p ? 'Public Bonding' : 'Hidden Bonding';
+  $('joinText').textContent = p
+    ? 'No room code needed. Enter a unique name to join the public room. Under More options you can email someone to say you want to connect.'
+    : 'Enter your name and a room code. Everyone who uses the same code joins the same room.';
+  $('enter').textContent = p ? 'Join Public' : 'Join Bonding';
+  $('pub').textContent = p ? '← Private room' : '🌐 Public';
+  $('joinErr').textContent = '';
+}
+
+async function join(state, extra) {
+  $('enter').disabled = true;
+  $('joinErr').textContent = 'Joining…';
+  try {
+    const res = await call('join', state.code, state.id, state.name, DEVICE, extra, MAIL);
+    S = state; save();
+    if (res && res.note) toast(res.note);
+    users = []; groups = []; opened = false; listSig = '';
+    $('join').hidden = true; $('chat').hidden = false; $('chat').classList.remove('open');
+    $('meSeat').textContent = initial(S.name);
+    $('meName').textContent = S.name;
+    $('roomLabel').textContent = roomText(); $('copy').hidden = isPub();
+    $('joinErr').textContent = '';
+    renderAll(); poll(true);
+  } catch (e) { $('joinErr').textContent = clean(e); }
+  $('enter').disabled = false;
+}
+
+/* ---------- people and groups (left side) ---------- */
+function convs() {
+  const arr = [];
+  groups.forEach(g => arr.push({ key: 'g:' + g.id, name: g.name, group: true, g }));
+  users.forEach(u => arr.push({ key: keyName(u.name), name: u.name, u }));
+  Object.keys(S.chats).forEach(k => {
+    if (!arr.some(c => c.key === k) && S.chats[k].length) arr.push({ key: k, name: S.names[k] || k.slice(2), group: isGroupKey(k), gone: true });
+  });
+  return arr;
+}
+
+function plain(m) {
+  if (m.file) return '📎 ' + (m.text || m.file.name);
+  if (m.text.startsWith(CALL)) return isVoice(m.text) ? '📞 Voice call invite' : '📹 Video call invite';
+  return m.text;
+}
+
+function preview(c) {
+  const last = (S.chats[c.key] || []).slice(-1)[0];
+  if (!last) {
+    if (c.gone) return c.group ? 'You are not in this group' : 'Left the room';
+    return c.group ? 'Group · ' + (c.g.members.length + 1) + ' people' : 'Tap to chat';
+  }
+  const who = last.me ? 'You: ' : (c.group ? last.name + ': ' : '');
+  return who + plain(last);
+}
+
+const typingOf = c => c.group ? users.some(u => u.typing === c.key) : !!(c.u && c.u.typing === 'dm');
+
+function renderList() {
+  const list = convs();
+  const sig = JSON.stringify([S.sel, users.length, list.map(c => [c.key, c.name, c.gone, c.u && c.u.online,
+    typingOf(c), preview(c), S.unread[c.key] || 0, c.g && c.g.members.length])]);
+  if (sig === listSig) return;
+  listSig = sig;
+  const box = $('people');
+  box.textContent = '';
+  const section = (title, items) => {
+    if (!items.length) return;
+    const h = document.createElement('div'); h.className = 'sub'; h.textContent = title; box.append(h);
+    items.forEach(c => {
+      const b = document.createElement('button');
+      b.className = 'person' + (c.key === S.sel ? ' sel' : '') + (c.gone ? ' gone' : '');
+      const av = document.createElement('div'); av.className = 'av'; avatar(av, c.name, c.group);
+      if (c.u) { const dot = document.createElement('i'); dot.className = 'dot' + (c.u.online ? '' : ' off'); av.append(dot); }
+      const who = document.createElement('div'); who.className = 'who';
+      const nm = document.createElement('b'); nm.textContent = c.name;
+      const sm = document.createElement('small');
+      if (typingOf(c)) { sm.className = 'typing'; sm.textContent = 'typing…'; } else sm.textContent = preview(c);
+      who.append(nm, sm);
+      b.append(av, who);
+      const n = S.unread[c.key] || 0;
+      if (n) { const bd = document.createElement('span'); bd.className = 'badge'; bd.textContent = n > 99 ? '99+' : n; b.append(bd); }
+      b.onclick = () => openChat(c.key);
+      box.append(b);
+    });
+  };
+  section('Groups', list.filter(c => c.group));
+  section('People', list.filter(c => !c.group));
+  $('count').textContent = users.length
+    ? (users.length + 1) + ' people in this room'
+    : (isPub() ? 'Waiting for others to join the public room.' : 'Waiting for others to join. Share the room code.');
+  const n = Object.values(S.unread).reduce((a, b) => a + b, 0);
+  document.title = (n ? '(' + n + ') ' : '') + 'Hidden Bonding';
+}
+
+function openChat(key) {
+  S.sel = key; S.unread[key] = 0; opened = true; save();
+  $('chat').classList.add('open');
+  $('err').textContent = '';
+  listSig = ''; renderAll();
+  if (!isMobile() && canSend()) $('text').focus();
+}
+
+/* ---------- conversation (right side) ---------- */
+function renderHead() {
+  const key = S.sel, group = isGroupKey(key);
+  const g = group ? groupOf(key) : null, u = !group && key ? userOf(key) : null;
+  $('exitGroup').hidden = !group;
+  $('voice').hidden = $('video').hidden = !key;
+  if (!key) {
+    $('hAv').style.background = 'transparent'; $('hAv').textContent = '';
+    $('hTitle').textContent = 'Messages';
+    $('hStatus').textContent = 'Pick a person, or create a group';
+  } else {
+    const name = group ? (g ? g.name : S.names[key] || 'Group') : (u ? u.name : (S.names[key] || key.slice(2)));
+    avatar($('hAv'), name, group);
+    $('hTitle').textContent = name;
+    let status;
+    if (group) {
+      const typers = users.filter(x => x.typing === key).map(x => x.name);
+      status = !g ? 'You are not in this group'
+        : typers.length ? typers.join(', ') + (typers.length > 1 ? ' are' : ' is') + ' typing…'
+        : 'You, ' + g.members.map(x => x.name).join(', ');
+    } else if (!u) status = 'Left the room';
+    else status = u.typing === 'dm' ? 'typing…' : u.online ? 'Online' : 'Away';
+    $('hStatus').textContent = status;
+  }
+  const ok = canSend();
+  $('send').disabled = !ok || sending;
+  $('text').disabled = !ok;
+  $('clip').disabled = !ok || sending;
+  $('text').placeholder = ok ? 'Message' : 'Nobody to message';
+}
+
+function isRead(key, m) {
+  if (isGroupKey(key)) {
+    const g = groupOf(key);
+    const here = g ? g.members.filter(x => x.here) : [];
+    return here.length > 0 && here.every(x => x.ack >= m.n);
+  }
+  const u = userOf(key);
+  return !!u && u.ack >= m.n;
+}
+
+function fileNode(f) {
+  const c = fileCache[f.fid], type = safeType(f.type), box = document.createElement('div');
+  if (c) {
+    if (type.startsWith('image/')) { const i = document.createElement('img'); i.src = c.url; i.alt = f.name; box.append(i); }
+    else if (type.startsWith('video/')) { const v = document.createElement('video'); v.src = c.url; v.controls = true; v.preload = 'metadata'; box.append(v); }
+    else if (type.startsWith('audio/')) { const a = document.createElement('audio'); a.src = c.url; a.controls = true; box.append(a); }
+    else { const a = document.createElement('a'); a.href = c.url; a.download = f.name; a.textContent = '⬇ ' + f.name + ' (' + sizeText(f.size) + ')'; box.append(a); }
+    return box;
+  }
+  if (loading[f.fid]) { box.textContent = 'Loading ' + f.name + '…'; return box; }
+  const b = document.createElement('button');
+  b.className = 'file';
+  b.textContent = (failed[f.fid] ? 'Could not load, tap to retry: ' : '⬇ ') + f.name + ' (' + sizeText(f.size) + ')';
+  b.onclick = () => loadFile(f);
+  box.append(b);
+  // Photos open by themselves
+  if (type.startsWith('image/') && !failed[f.fid]) setTimeout(() => loadFile(f), 0);
+  return box;
+}
+
+function renderChat() {
+  const log = $('log'), key = S.sel, group = isGroupKey(key);
+  log.textContent = '';
+  if (!key) {
+    const p = document.createElement('p');
+    p.className = 'note';
+    p.textContent = 'Pick a person on the left for a private chat, or press New group to chat with people you choose.';
+    log.append(p); return;
+  }
+  const list = S.chats[key] || [];
+  if (!list.length) {
+    const p = document.createElement('p');
+    p.className = 'note';
+    p.textContent = group ? 'Only the people in this group see these messages.'
+      : 'No messages yet. Say hello to ' + (S.names[key] || 'them') + '.';
+    log.append(p);
+  }
+  list.forEach(m => {
+    const d = document.createElement('div'), s = document.createElement('span');
+    d.className = 'msg' + (m.me ? ' me' : '');
+    if (group) {
+      const who = document.createElement('b');
+      who.textContent = m.me ? 'You' : m.name;
+      d.append(who);
+    }
+    if (m.file) d.append(fileNode(m.file));
+    // Web links become clickable; everything else stays plain text
+    (m.text || '').split(/(https:\/\/\S+)/).forEach((part, i) => {
+      if (i % 2) {
+        const a = document.createElement('a');
+        const isCall = part.startsWith(CALL), voice = isCall && isVoice(part);
+        a.href = isCall ? callUrl(part, voice) : part;
+        a.textContent = isCall ? (voice ? '📞 Join voice call' : '📹 Join video call') : part;
+        a.target = '_blank'; a.rel = 'noopener noreferrer';
+        d.append(a);
+      } else if (part) d.append(part);
+    });
+    s.textContent = new Date(m.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      + (m.me ? (m.pending ? ' …' : m.read ? ' ✓✓' : ' ✓') : '');
+    d.append(s); log.append(d);
+  });
+  log.scrollTop = log.scrollHeight;
+}
+
+function renderAll() { renderList(); renderHead(); renderChat(); }
+
+/* ---------- syncing ---------- */
+let gen = 0, fails = 0, lastKick = 0;
+// kick = true asks for an answer at once; otherwise the server may hold the request a few seconds until news arrives
+async function poll(kick) {
+  clearTimeout(timer);
+  const me = S;
+  if (!me) return;
+  const g = ++gen;
+  try {
+    const r = await call('sync', me.code, me.id, me.last, Date.now() - typedAt < 2500, targetId() || '', kick === true ? 0 : 1);
+    if (S !== me || g !== gen) return;
+    fails = 0;
+    if (r.replaced) {
+      S = null; users = []; groups = []; wipe(); document.title = 'Hidden Bonding';
+      $('chat').hidden = true; $('join').hidden = false; $('send').disabled = true;
+      $('copy').hidden = false;
+      $('joinErr').textContent = 'You joined this chat again from another tab or device.';
+    }
+    else if (r.gone) { await call('join', me.code, me.id, me.name, DEVICE); }
+    else {
+      let chatChanged = false, dirty = false;
+      users = r.users; groups = r.groups;
+      users.forEach(u => { S.names[keyName(u.name)] = u.name; });
+      groups.forEach(g => { S.names['g:' + g.id] = g.name; });
+      r.msgs.filter(m => m.n > S.last).forEach(m => {
+        const key = m.to === 'me' ? keyName(m.fromName) : m.to;
+        if (!isGroupKey(key)) S.names[key] = m.fromName;
+        (S.chats[key] = S.chats[key] || []).push({ n: m.n, text: m.text, t: m.t, name: m.fromName, file: m.file || undefined });
+        S.last = m.n; dirty = true;
+        if (key === S.sel) chatChanged = true;
+        if (!isVisible(key)) S.unread[key] = (S.unread[key] || 0) + 1;
+      });
+      // Update the ✓✓ marks
+      Object.keys(S.chats).forEach(key => S.chats[key].forEach(m => {
+        if (m.me && m.n && !m.read && isRead(key, m)) { m.read = true; dirty = true; if (key === S.sel) chatChanged = true; }
+      }));
+      if (S.sel && isVisible(S.sel) && S.unread[S.sel]) { S.unread[S.sel] = 0; dirty = true; }
+      if (dirty) save();
+      renderList(); renderHead();
+      if (chatChanged) renderChat();
+      $('err').textContent = '';
+    }
+  } catch (e) {
+    if (S !== me || g !== gen) return;
+    fails++;
+    $('err').textContent = clean(e); $('roomLabel').textContent = 'Reconnecting…';
+  }
+  if (S === me && g === gen) {
+    if (!fails) $('roomLabel').textContent = roomText();
+    timer = setTimeout(poll, fails ? Math.min(5000, 1000 * fails) : (document.hidden ? 3000 : 100));
+  }
+}
+
+async function sendTo(key, to, text, file) {
+  const m = await call('send', S.code, S.id, to, text, file || null);
+  (S.chats[key] = S.chats[key] || []).push({ n: m.n, text: m.text, t: m.t, me: true, file: file || undefined });
+  save();
+}
+
+// The message shows at once with "…" and turns into ✓ when the server has it
+async function send() {
+  const me = S, text = $('text').value.trim(), to = targetId(), key = S.sel;
+  if (!text || !to) return;
+  const msg = { n: 0, text: text, t: Date.now(), me: true, pending: true };
+  (S.chats[key] = S.chats[key] || []).push(msg);
+  $('text').value = ''; $('text').style.height = '';
+  listSig = ''; renderList(); renderChat();
+  try {
+    const m = await call('send', me.code, me.id, to, text, null);
+    msg.n = m.n; msg.t = m.t; delete msg.pending;
+    if (S === me) save();
+  } catch (e) {
+    if (S !== me) return;
+    S.chats[key] = S.chats[key].filter(x => x !== msg);
+    if (!$('text').value) $('text').value = text;
+    $('err').textContent = 'Not sent. ' + clean(e);
+  }
+  if (S !== me) return;
+  listSig = ''; renderList(); if (key === S.sel) renderChat();
+}
+
+/* ---------- attachments ---------- */
+const prog = t => { $('prog').hidden = !t; $('prog').textContent = t || ''; };
+
+// Shrinks photos so they upload quickly
+async function shrink(file) {
+  if (!/^image\/(jpeg|png|webp|bmp)$/.test(file.type)) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.72));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch (e) { return file; }
+}
+
+const toBase64 = blob => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(',')[1] || '');
+  r.onerror = () => no(new Error('Could not read the file.'));
+  r.readAsDataURL(blob);
+});
+
+// Runs fn(0..n-1) with a few calls at a time
+async function pool(n, fn) {
+  let next = 0;
+  const worker = async () => { while (next < n) await fn(next++); };
+  await Promise.all([worker(), worker(), worker()]);
+}
+
+async function attach(file) {
+  const to = targetId(), key = S.sel;
+  if (!to || sending) { $('err').textContent = 'Open a chat first.'; return; }
+  sending = true; renderHead(); $('err').textContent = '';
+  try {
+    prog('Preparing ' + file.name + '…');
+    const blob = await shrink(file);
+    if (blob.size > MAX_FILE) throw new Error('File is too large. The limit is 3 MB.');
+    const b64 = await toBase64(blob);
+    const fid = random(20), parts = Math.ceil(b64.length / CHUNK);
+    let done = 0;
+    await pool(parts, async i => {
+      await call('putChunk', S.code, S.id, fid, i, b64.slice(i * CHUNK, (i + 1) * CHUNK));
+      prog('Sending ' + file.name + '… ' + Math.round(++done / parts * 100) + '%');
+    });
+    const meta = { fid, name: blob.name || file.name, type: blob.type || file.type, size: blob.size, parts };
+    const caption = $('text').value.trim();
+    fileCache[fid] = { url: URL.createObjectURL(new Blob([blob], { type: safeType(meta.type) })) };
+    await sendTo(key, to, caption, meta);
+    $('text').value = ''; $('text').style.height = '';
+    listSig = ''; renderList(); if (key === S.sel) renderChat();
+  } catch (e) { $('err').textContent = 'Not sent. ' + clean(e); }
+  prog(''); sending = false; renderHead();
+}
+
+async function loadFile(f) {
+  if (!S || fileCache[f.fid] || loading[f.fid]) return;
+  loading[f.fid] = true; delete failed[f.fid]; refreshChat();
+  try {
+    const pieces = new Array(f.parts);
+    await pool(f.parts, async i => {
+      const bin = atob(await call('getChunk', S.code, S.id, f.fid, i));
+      const u = new Uint8Array(bin.length);
+      for (let j = 0; j < bin.length; j++) u[j] = bin.charCodeAt(j);
+      pieces[i] = u;
+    });
+    fileCache[f.fid] = { url: URL.createObjectURL(new Blob(pieces, { type: safeType(f.type) })) };
+  } catch (e) { failed[f.fid] = clean(e); }
+  delete loading[f.fid]; refreshChat();
+}
+function refreshChat() { if (S) renderChat(); }
+
+/* ---------- controls ---------- */
+$('make').onclick = () => $('code').value = random(10);
+$('mailTog').onclick = () => { setMail(!MAIL); toast(MAIL ? 'Email is on' : 'Email is off'); };
+$('pub').onclick = () => setMode(!PUBLIC);
+$('enter').onclick = () => {
+  const name = $('name').value.trim();
+  const code = PUBLIC ? PUBLIC_CODE : $('code').value.trim().toLowerCase();
+  if (!name || (!PUBLIC && code.length < 6)) {
+    return $('joinErr').textContent = PUBLIC ? 'Enter your name.' : 'Enter your name and a code of 6 or more characters.';
+  }
+  const extra = $('extra').value.trim();
+  if (extra && !$('extra').checkValidity()) return $('joinErr').textContent = 'Check the optional email address.';
+  if (extra && !MAIL) toast('Email is off, so nothing will be sent. Tap the dove on the top right to turn it on.');
+  join({ name, code, id: random(24), last: 0, chats: {}, unread: {}, names: {}, sel: null }, extra);
+};
+$('send').onclick = send;
+$('more').onclick = () => $('extra').hidden = !$('extra').hidden;
+$('back').onclick = () => { opened = false; $('chat').classList.remove('open'); };
+$('clip').onclick = () => $('pick').click();
+$('pick').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) attach(f); };
+['😀','😂','😊','😍','😘','😎','🤔','😢','😡','👍','👏','🙏','❤️','🔥','🎉','📞','📹','👋'].forEach(e => {
+  const b = document.createElement('button');
+  b.textContent = e;
+  b.onclick = () => {
+    const t = $('text');
+    if (t.value.length + e.length <= t.maxLength) t.setRangeText(e, t.selectionStart, t.selectionEnd, 'end');
+  };
+  $('emojis').append(b);
+});
+$('smile').onclick = () => $('emojis').hidden = !$('emojis').hidden;
+
+// Call buttons: the invite link goes to the open chat (one person or a group)
+function callButton(id, voice) {
+  $(id).onclick = async e => {
+    const to = targetId();
+    if (!to || !canSend()) { e.preventDefault(); $('err').textContent = 'Open a chat with someone who is in the room first.'; return; }
+    const link = CALL + (voice ? 'duo-v-' : 'duo-') + random(20), key = S.sel;
+    $(id).href = callUrl(link, voice);  // opens the call in a new tab
+    try { await sendTo(key, to, link); listSig = ''; renderList(); if (key === S.sel) renderChat(); }
+    catch (err) { $('err').textContent = 'Invite not sent. ' + clean(err); }
+  };
+}
+callButton('video', false);
+callButton('voice', true);
+
+$('text').oninput = e => {
+  typedAt = Date.now();
+  // Tell the others you are typing right away
+  if (S && Date.now() - lastKick > 2500) { lastKick = Date.now(); poll(true); }
+  e.target.style.height = 'auto';
+  e.target.style.height = e.target.scrollHeight + 2 + 'px';
+};
+$('text').onkeydown = e => {
+  // Enter sends on computers; on phones it adds a new line
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) {
+    e.preventDefault(); send();
+  }
+};
+
+/* ---------- new group ---------- */
+$('newGroup').onclick = () => {
+  $('gName').value = ''; $('gErr').textContent = '';
+  const box = $('gList'); box.textContent = '';
+  if (!users.length) {
+    const p = document.createElement('p'); p.textContent = 'No one else is in this room yet.'; box.append(p);
+  }
+  users.forEach(u => {
+    const l = document.createElement('label'); l.className = 'pick';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.value = u.id;
+    const t = document.createElement('span'); t.textContent = u.name;
+    l.append(c, t); box.append(l);
+  });
+  $('modal').hidden = false; $('gName').focus();
+};
+$('gCancel').onclick = () => $('modal').hidden = true;
+$('gCreate').onclick = async () => {
+  const name = $('gName').value.trim();
+  const ids = [...$('gList').querySelectorAll('input:checked')].map(i => i.value);
+  if (!name) return $('gErr').textContent = 'Give the group a name.';
+  if (!ids.length) return $('gErr').textContent = 'Pick at least one person.';
+  $('gCreate').disabled = true;
+  try {
+    const gid = await call('createGroup', S.code, S.id, name, ids);
+    S.names['g:' + gid] = name;
+    $('modal').hidden = true;
+    await poll(true);
+    openChat('g:' + gid);
+  } catch (e) { $('gErr').textContent = clean(e); }
+  $('gCreate').disabled = false;
+};
+
+// Leaving a group needs a second tap, so it cannot happen by accident
+$('exitGroup').onclick = async () => {
+  const b = $('exitGroup'), key = S.sel;
+  if (!b.dataset.sure) {
+    b.dataset.sure = '1'; b.textContent = 'Tap again to exit';
+    setTimeout(() => { delete b.dataset.sure; b.textContent = 'Exit group'; }, 4000);
+    return;
+  }
+  delete b.dataset.sure; b.textContent = 'Exit group';
+  try { await call('leaveGroup', S.code, S.id, key.slice(2)); }
+  catch (e) { $('err').textContent = clean(e); return; }
+  delete S.chats[key]; delete S.unread[key]; delete S.names[key];
+  S.sel = null; opened = false; $('chat').classList.remove('open'); save();
+  listSig = ''; poll(true);
+};
+
+$('copy').onclick = () => navigator.clipboard.writeText(S.code)
+  .then(() => $('copy').textContent = 'Copied')
+  .catch(() => $('err').textContent = 'Room code: ' + S.code);
+$('exit').onclick = async () => {
+  const me = S;
+  S = null; clearTimeout(timer); wipe();
+  try { await call('leave', me.code, me.id); } catch (e) {}
+  $('chat').hidden = true; $('join').hidden = false;
+  $('log').textContent = ''; $('people').textContent = ''; users = []; groups = []; $('send').disabled = true;
+  $('copy').textContent = 'Copy code'; document.title = 'Hidden Bonding';
+  setMode(false); setMail(false); $('copy').hidden = false;
+};
+// Catch up at once when you come back to the tab or the connection returns
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S) poll(true); });
+window.addEventListener('focus', () => { if (S) poll(true); });
+window.addEventListener('online', () => { if (S) poll(true); });
+
+const old = load();
+if (old) join(old);
+else if (location.hash === '#public') setMode(true);
+</script>
+</body>
+</html>
